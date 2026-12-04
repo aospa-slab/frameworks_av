@@ -472,19 +472,16 @@ FrameDecoder::FrameDecoder(
         const AString &componentName,
         const sp<MetaData> &trackMeta,
         const sp<IMediaSource> &source)
-    : mIDRSent(false),
-// QTI_BEGIN: 2020-10-16: Video: stagefright: FrameDecoder: use 2 threads for heif decoder
+    : mComponentName(componentName),
+      mUseBlockModel(false),
+      mTrackMeta(trackMeta),
+      mSource(source),
+      mDstFormat(OMX_COLOR_Format16bitRGB565),
+      mDstBpp(2),
       mHaveMoreInputs(true),
       mFirstSample(true),
-      mSource(source),
-// QTI_END: 2020-10-16: Video: stagefright: FrameDecoder: use 2 threads for heif decoder
       mSourceStopped(false),
-      mComponentName(componentName),
-      mTrackMeta(trackMeta),
-      mDstFormat(OMX_COLOR_Format16bitRGB565),
-// QTI_BEGIN: 2020-10-16: Video: stagefright: FrameDecoder: use 2 threads for heif decoder
-      mDstBpp(2) {
-// QTI_END: 2020-10-16: Video: stagefright: FrameDecoder: use 2 threads for heif decoder
+      mIDRSent(false) {
 // QTI_BEGIN: 2020-08-20: Video: stagefright: FrameDecoder: set heif decoder hint
     ALOGD("FrameDecoder created");
 // QTI_END: 2020-08-20: Video: stagefright: FrameDecoder: set heif decoder hint
@@ -1582,6 +1579,22 @@ status_t MediaImageDecoder::onOutputReceived(
 
     if (outputFormat->findInt32("slice-height", &slice_height) && slice_height > 0) {
         height = slice_height;
+    }
+
+    if (crop_left < 0 || crop_top < 0 || crop_right < crop_left || crop_bottom < crop_top
+            || width <= 0 || height <= 0 || crop_bottom >= height || crop_right >= width
+            || stride < 0) {
+        ALOGE("Invalid crop, width and height in outputFormat. crop_left: %d, crop_right: %d,"
+                " crop_top: %d, crop_bottom: %d, width: %d, height: %d", crop_left, crop_right,
+                crop_top, crop_bottom, width, height);
+        return ERROR_MALFORMED;
+    }
+    if (stride < 0 || (stride & 1) != 0) {
+        // stride could be zero and must be even.
+        // If the client set the stride to zero,
+        // the BitmapParams constructor calculates it based on width and bpp.
+        ALOGE("Invalid stride in outputFormat: %d", stride);
+        return ERROR_MALFORMED;
     }
 
     int32_t crop_width, crop_height;
